@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-PACKET_JAR=${1:-"$ROOT_DIR/packet/target/textdisplayshape-packet-4.0.1.jar"}
+PACKET_JAR=${1:-"$ROOT_DIR/packet/target/textdisplayshape-packet-4.0.2.jar"}
 
 if [[ ! -f "$PACKET_JAR" ]]; then
     echo "Packet artifact not found: $PACKET_JAR" >&2
