@@ -2,7 +2,7 @@
 
 TextDisplayShapes renders geometric shapes with Minecraft Text Display entities. It provides direct Bukkit rendering for server-owned entities and a platform-neutral packet renderer powered by [VirtualEntities](https://github.com/twme-ai/VirtualEntities) and [PacketEvents](https://github.com/retrooper/packetevents).
 
-Version 4.0.0 removes Bukkit and Paper from the packet artifact. The same packet renderer can now be hosted by PacketEvents integrations for Spigot/Paper, Velocity, BungeeCord, Sponge, or Fabric.
+Version 4.0.1 removes Bukkit and Paper from the packet artifact. The same packet renderer can now be hosted by PacketEvents integrations for Spigot/Paper, Velocity, BungeeCord, Sponge, or Fabric.
 
 ## Modules
 
@@ -39,7 +39,7 @@ Then add packet rendering:
 <dependency>
     <groupId>com.github.twme-ai.TextDisplayShapes</groupId>
     <artifactId>textdisplayshape-packet</artifactId>
-    <version>v4.0.0</version>
+    <version>v4.0.1</version>
 </dependency>
 ```
 
