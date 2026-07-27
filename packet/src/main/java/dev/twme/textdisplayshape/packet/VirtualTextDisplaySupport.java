@@ -1,26 +1,20 @@
 package dev.twme.textdisplayshape.packet;
 
-import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
-import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.util.Quaternion4f;
 import com.github.retrooper.packetevents.util.Vector3f;
-import io.github.retrooper.packetevents.util.SpigotConversionUtil;
 import io.github.twme.virtualentities.VirtualEntity;
 import io.github.twme.virtualentities.VirtualEntityManager;
+import io.github.twme.virtualentities.VirtualViewer;
 import io.github.twme.virtualentities.metadata.EntityMetadataFlags;
 import io.github.twme.virtualentities.metadata.EntityMetadataKeys;
 import io.github.twme.virtualentities.metadata.GeneratedEntityMetadataKeys;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Bukkit;
-import org.bukkit.Location;
-import org.bukkit.entity.Player;
 import org.joml.Matrix4f;
 
 import java.util.Collection;
 import java.util.Objects;
-import java.util.Set;
-import java.util.UUID;
 import java.util.function.Consumer;
 
 final class VirtualTextDisplaySupport {
@@ -30,7 +24,7 @@ final class VirtualTextDisplaySupport {
     static VirtualEntity createTextDisplay(
             VirtualEntityManager manager,
             Location origin,
-            Set<UUID> viewerUUIDs,
+            Collection<VirtualViewer> viewers,
             Consumer<VirtualEntity> configure
     ) {
         VirtualEntity entity = Objects.requireNonNull(manager, "manager")
@@ -43,8 +37,8 @@ final class VirtualTextDisplaySupport {
             entity.remove();
             throw exception;
         }
-        addViewers(entity, viewerUUIDs);
-        entity.spawn(SpigotConversionUtil.fromBukkitLocation(origin));
+        addViewers(entity, viewers);
+        entity.spawn(origin);
         return entity;
     }
 
@@ -103,21 +97,14 @@ final class VirtualTextDisplaySupport {
                 .set(GeneratedEntityMetadataKeys.Display.POS_ROT_INTERPOLATION_DURATION, 0);
     }
 
-    static void addViewers(VirtualEntity entity, Collection<UUID> viewerUUIDs) {
-        for (UUID viewerUUID : viewerUUIDs) {
-            addViewer(entity, viewerUUID);
+    static void addViewers(VirtualEntity entity, Collection<VirtualViewer> viewers) {
+        for (VirtualViewer viewer : viewers) {
+            entity.addViewer(viewer);
         }
     }
 
-    static void addViewer(VirtualEntity entity, UUID viewerUUID) {
-        Player player = Bukkit.getPlayer(viewerUUID);
-        if (player == null || !player.isOnline()) {
-            return;
-        }
-        User user = PacketEvents.getAPI().getPlayerManager().getUser(player);
-        if (user != null) {
-            entity.addViewer(user);
-        }
+    static void addViewer(VirtualEntity entity, VirtualViewer viewer) {
+        entity.addViewer(viewer);
     }
 
     static void rebaseEntities(
@@ -132,7 +119,7 @@ final class VirtualTextDisplaySupport {
         manager.bundle(() -> {
             for (VirtualEntity entity : entities) {
                 shiftTranslation(entity, deltaX, deltaY, deltaZ);
-                entity.teleport(SpigotConversionUtil.fromBukkitLocation(newOrigin));
+                entity.teleport(newOrigin);
             }
         });
     }
@@ -151,7 +138,7 @@ final class VirtualTextDisplaySupport {
             for (VirtualEntity entity : childEntities) {
                 shiftTranslation(entity, deltaX, deltaY, deltaZ);
             }
-            rootAnchor.teleport(SpigotConversionUtil.fromBukkitLocation(newOrigin));
+            rootAnchor.teleport(newOrigin);
         });
     }
 

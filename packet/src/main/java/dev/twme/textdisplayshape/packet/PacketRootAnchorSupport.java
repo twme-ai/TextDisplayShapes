@@ -1,17 +1,17 @@
 package dev.twme.textdisplayshape.packet;
 
+import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.util.Vector3f;
 import io.github.twme.virtualentities.VirtualEntity;
 import io.github.twme.virtualentities.VirtualEntityManager;
+import io.github.twme.virtualentities.VirtualViewer;
 import io.github.twme.virtualentities.metadata.EntityMetadataFlags;
 import io.github.twme.virtualentities.metadata.EntityMetadataKeys;
 import io.github.twme.virtualentities.metadata.GeneratedEntityMetadataKeys;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Location;
 
+import java.util.Collection;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
 
 final class PacketRootAnchorSupport {
     private static final float ROOT_SCALE = 0.0001f;
@@ -27,12 +27,12 @@ final class PacketRootAnchorSupport {
             VirtualEntityManager manager,
             Location origin,
             float viewRange,
-            Set<UUID> viewerUUIDs
+            Collection<VirtualViewer> viewers
     ) {
         return VirtualTextDisplaySupport.createTextDisplay(
                 manager,
                 toAnchorLocation(origin),
-                viewerUUIDs,
+                viewers,
                 rootAnchor -> {
                     rootAnchor.metadata()
                             .set(GeneratedEntityMetadataKeys.TextDisplay.TEXT, Component.empty())

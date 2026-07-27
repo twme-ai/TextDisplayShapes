@@ -7,7 +7,7 @@
     <parent>
         <groupId>dev.twme</groupId>
         <artifactId>TextDisplayShape</artifactId>
-        <version>3.0.0</version>
+        <version>4.0.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -15,6 +15,10 @@
     <packaging>jar</packaging>
     <name>TextDisplayShape Spigot</name>
     <description>Spigot implementation for TextDisplayShapes using direct entity manipulation</description>
+
+    <properties>
+        <java.version>21</java.version>
+    </properties>
 
     <build>
         <plugins>

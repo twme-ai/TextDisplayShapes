@@ -1,24 +1,26 @@
 # TextDisplayShapes
 
-TextDisplayShapes renders geometric shapes with Minecraft Text Display entities. It provides direct Bukkit rendering for normal server entities and packet-only rendering through [VirtualEntities](https://github.com/twme-ai/VirtualEntities) for per-viewer shapes.
+TextDisplayShapes renders geometric shapes with Minecraft Text Display entities. It provides direct Bukkit rendering for server-owned entities and a platform-neutral packet renderer powered by [VirtualEntities](https://github.com/twme-ai/VirtualEntities) and [PacketEvents](https://github.com/retrooper/packetevents).
 
-Version 3.0.0 replaces the packet module's EntityLib implementation with VirtualEntities and PacketEvents.
+Version 4.0.0 removes Bukkit and Paper from the packet artifact. The same packet renderer can now be hosted by PacketEvents integrations for Spigot/Paper, Velocity, BungeeCord, Sponge, or Fabric.
 
 ## Modules
 
-| Module | Artifact | Purpose |
-| --- | --- | --- |
-| API | `textdisplayshape-api` | Platform-neutral shape interfaces and JOML math utilities. |
-| Paper | `textdisplayshape-paper` | Direct Paper entity rendering. |
-| Spigot | `textdisplayshape-spigot` | Direct Spigot-compatible entity rendering. |
-| Packet | `textdisplayshape-packet` | Per-viewer, packet-only rendering with VirtualEntities. |
+| Module | Artifact | Java | Purpose |
+| --- | --- | --- | --- |
+| API | `textdisplayshape-api` | 17+ | Platform-neutral shape interfaces and JOML math utilities. |
+| Packet | `textdisplayshape-packet` | 17+ | Per-viewer virtual rendering on any PacketEvents host. |
+| Paper | `textdisplayshape-paper` | 21+ | Direct Paper entity rendering. |
+| Spigot | `textdisplayshape-spigot` | 21+ | Direct Spigot-compatible entity rendering. |
 
 ## Requirements
 
-- Java 21+
-- Minecraft 1.19.4+ for Text Display entities
-- PacketEvents 2.13.0+ initialized by the host platform when using the packet module
-- VirtualEntities v0.7.0 is pulled transitively by the packet module
+- Minecraft client protocol 1.19.4+ for Text Display entities.
+- PacketEvents 2.13.0+ initialized by the host when using packet rendering.
+- VirtualEntities v0.7.0, pulled transitively by the packet module.
+- JOML and Adventure supplied by the host application.
+
+The packet artifact has no Bukkit, Paper, Velocity, BungeeCord, Sponge, or Fabric implementation dependency. The host chooses the matching PacketEvents platform module and owns player connection lifecycle, world/dimension context, and coordinates.
 
 ## Installation
 
@@ -31,21 +33,65 @@ Add JitPack:
 </repository>
 ```
 
-Then add the needed module. For packet-only rendering:
+Then add packet rendering:
 
 ```xml
 <dependency>
     <groupId>com.github.twme-ai.TextDisplayShapes</groupId>
     <artifactId>textdisplayshape-packet</artifactId>
-    <version>v3.0.0</version>
+    <version>v4.0.0</version>
 </dependency>
 ```
 
-The same group and version apply to `textdisplayshape-api`, `textdisplayshape-paper`, and `textdisplayshape-spigot`.
+Also install the PacketEvents module for the host, such as `packetevents-spigot`, `packetevents-velocity`, `packetevents-bungeecord`, `packetevents-sponge`, or `packetevents-fabric`.
 
-## Usage
+## Packet Rendering
 
-### Direct Paper or Spigot rendering
+Create one application-owned manager and use PacketEvents locations. A viewer may be supplied as a `VirtualViewer` or directly as a PacketEvents `User`:
+
+```java
+VirtualEntityManager entities = VirtualEntities.create();
+PacketShapeFactory shapes = new PacketShapeFactory(entities);
+
+Location origin = new Location(x, y, z, 0.0f, 0.0f);
+PacketLine line = shapes.line(origin, first, second, 0.1f)
+        .color(0xC8FF6464)
+        .viewRange(64.0f)
+        .rootAnchor(true)
+        .build();
+
+line.addViewer(packetEventsUser);
+line.spawn();
+
+// During host shutdown.
+line.remove();
+entities.close();
+```
+
+`VirtualViewer` is useful when the host owns a custom packet transport:
+
+```java
+VirtualViewer viewer = VirtualViewer.of(
+        playerId,
+        clientVersion,
+        packetTransport::send
+);
+line.addViewer(viewer);
+```
+
+The inherited UUID API remains available for applications that configure a resolver:
+
+```java
+PacketViewerResolver resolver = PacketViewerResolver.fromUsers(userDirectory::findByUuid);
+PacketShapeFactory shapes = new PacketShapeFactory(entities, resolver);
+line.addViewer(playerId);
+```
+
+Calling `addViewer(UUID)` without a resolver fails explicitly. This avoids a shape silently disappearing on proxy or mod-loader platforms. Offline UUID resolutions return empty and are retried when the shape spawns.
+
+The packet module never creates server-side entities. `teleportOrigin(x, y, z)` preserves world-space geometry by shifting Text Display translation metadata while relocating the virtual origin. Root-anchored updates use one VirtualEntities packet bundle on capable clients.
+
+## Direct Paper or Spigot Rendering
 
 ```java
 BukkitShapeFactory shapes = new BukkitShapeFactory();
@@ -59,63 +105,32 @@ line.spawn();
 line.remove();
 ```
 
-### Packet-only rendering
-
-Create one application-owned `VirtualEntityManager` and share it with packet shape factories. This gives all shapes a single lifecycle and lets root-anchor relocations use VirtualEntities packet bundles.
-
-```java
-VirtualEntityManager entities = VirtualEntities.create();
-PacketShapeFactory shapes = new PacketShapeFactory(entities);
-
-Shape line = shapes.line(origin, first, second, 0.1f)
-        .color(Color.RED)
-        .viewRange(1.0f)
-        .rootAnchor(true)
-        .build();
-
-line.addViewer(player.getUniqueId());
-line.spawn();
-
-// During plugin shutdown.
-line.remove();
-entities.close();
-```
-
-The packet module never creates server-side entities. It resolves viewer UUIDs to online PacketEvents users when a shape is spawned or a viewer is added.
-
-`teleportOrigin(x, y, z)` preserves a shape's world-space geometry by shifting Text Display translation metadata while relocating its virtual origin. For root-anchored shapes, the metadata updates and root teleport are sent in one VirtualEntities bundle on bundle-capable clients, avoiding an intermediate visual jump.
-
 ## Shape API
 
-All shape implementations support:
+All shape implementations support lifecycle, entity UUID inspection, and origin relocation. Packet shapes additionally implement `PacketShape`, which provides `addViewer(VirtualViewer)`, `addViewer(User)`, and immutable resolved viewer snapshots through `getViewers()`.
 
-| Method | Purpose |
-| --- | --- |
-| `spawn()` | Create the shape. |
-| `remove()` | Destroy the shape and its virtual entities. |
-| `isSpawned()` | Check lifecycle state. |
-| `addViewer(UUID)` / `removeViewer(UUID)` | Change packet-mode visibility. |
-| `getViewerUUIDs()` | Return a copy of configured viewers. |
-| `getEntityUUIDs()` | Return Text Display UUIDs for the shape. |
-| `teleportOrigin(x, y, z)` | Rebase the virtual origin without moving the rendered geometry. |
+Builders provide ARGB color, brightness, see-through, view range, double-sided, root-anchor, and line roll controls. Supported shapes are Line, Polyline, Triangle, and Parallelogram.
 
-Builders provide color, brightness, see-through, view range, double-sided, root-anchor, and line roll controls. The supported shape types are Line, Polyline, Triangle, and Parallelogram.
+## Migrating From 3.x
 
-## Migrating From 2.x
-
-- Remove EntityLib initialization and dependencies.
-- Use PacketEvents 2.13.0+ and let VirtualEntities manage packet-only entities.
-- Prefer `new PacketShapeFactory(VirtualEntities.create())` at plugin scope; the no-argument constructor remains available for small standalone uses and closes its manager when the factory is closed.
-- `PacketLine`, `PacketPolyline`, `PacketTriangle`, and `PacketParallelogram` now expose `List<VirtualEntity>` from `getEntities()` instead of EntityLib wrappers.
+- Replace Bukkit `Location` in packet builders with PacketEvents `Location`.
+- Replace Bukkit `Color` with an ARGB integer.
+- Prefer `addViewer(User)` or `addViewer(VirtualViewer)` on `PacketShape`.
+- Configure `PacketViewerResolver` only when compatibility with `addViewer(UUID)` is required.
+- Keep Bukkit/Paper conversion and player lookup inside the host adapter, not the packet renderer.
+- The Paper and Spigot direct-rendering modules retain their existing Bukkit API.
 
 ## Verification
 
-`integration/mineflayer/run-e2e.sh` launches Paper 1.21.11 with PacketEvents, creates a packet-only root-anchored line, and verifies from Mineflayer that Text Display spawn, metadata rebase, root movement, and packet bundle ordering all work. The same test can run from the manual GitHub Actions E2E workflow.
+- Packet unit tests run with a custom `VirtualViewer` transport and no server-platform classes.
+- CI inspects the packet JAR and bytecode for Bukkit, Paper, and PacketEvents platform implementation references.
+- CI resolves the PacketEvents 2.13.0 Spigot, Velocity, BungeeCord, Sponge, and Fabric host artifacts.
+- `integration/mineflayer/run-e2e.sh` launches Paper 1.21.11 with PacketEvents and verifies Text Display spawn, metadata rebase, root movement, and packet bundle ordering from a real client.
 
 ## Credits
 
-- [TWME-TW/TextDisplayShapes](https://github.com/TWME-TW/TextDisplayShapes), the upstream project this repository migrates.
-- [VirtualEntities](https://github.com/twme-ai/VirtualEntities), the virtual entity lifecycle and metadata library used by packet mode.
+- [TWME-TW/TextDisplayShapes](https://github.com/TWME-TW/TextDisplayShapes), the upstream project this repository extends.
+- [VirtualEntities](https://github.com/twme-ai/VirtualEntities), virtual entity lifecycle and metadata.
 - [PacketEvents](https://github.com/retrooper/packetevents), packet transport and protocol abstractions.
 - [EntityLib](https://github.com/Tofaa2/EntityLib), the previous packet implementation and migration reference.
 - [JOML](https://github.com/JOML-CI/JOML), shape transformation math.

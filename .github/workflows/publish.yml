@@ -21,6 +21,10 @@ jobs:
           cache: maven
       - name: Build release artifacts
         run: mvn -B clean package
+      - name: Verify platform-neutral packet artifact
+        run: ./tools/verify-packet-platform-neutral.sh
+      - name: Verify PacketEvents host modules
+        run: ./tools/verify-packetevents-platforms.sh
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

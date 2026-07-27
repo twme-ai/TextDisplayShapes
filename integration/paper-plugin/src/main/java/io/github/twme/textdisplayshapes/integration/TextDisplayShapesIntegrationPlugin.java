@@ -1,10 +1,12 @@
 package io.github.twme.textdisplayshapes.integration;
 
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.protocol.world.Location;
 import dev.twme.textdisplayshape.packet.PacketLine;
 import dev.twme.textdisplayshape.packet.PacketShapeFactory;
 import io.github.twme.virtualentities.VirtualEntities;
 import io.github.twme.virtualentities.VirtualEntityManager;
-import org.bukkit.Color;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -53,22 +55,32 @@ public final class TextDisplayShapesIntegrationPlugin extends JavaPlugin {
             previous.remove();
         }
 
-        org.bukkit.Location origin = player.getLocation();
-        origin.setYaw(0);
-        origin.setPitch(0);
+        org.bukkit.Location playerLocation = player.getLocation();
+        Location origin = new Location(
+                playerLocation.getX(),
+                playerLocation.getY(),
+                playerLocation.getZ(),
+                0.0f,
+                0.0f
+        );
         PacketLine line = shapeFactory.line(
                         origin,
                         new Vector3f((float) origin.getX() + 2, (float) origin.getY(), (float) origin.getZ()),
                         new Vector3f((float) origin.getX() + 4, (float) origin.getY(), (float) origin.getZ()),
                         0.1f
                 )
-                .color(Color.fromARGB(200, 255, 100, 100))
+                .color(0xC8FF6464)
                 .brightness(15, 15)
                 .seeThrough(true)
                 .viewRange(64.0f)
                 .rootAnchor(true)
                 .build();
-        line.addViewer(player.getUniqueId());
+        User user = PacketEvents.getAPI().getPlayerManager().getUser(player);
+        if (user == null) {
+            player.sendMessage("TDS_ERROR:NO_PACKETEVENTS_USER");
+            return true;
+        }
+        line.addViewer(user);
         line.spawn();
         lines.put(player.getUniqueId(), line);
         player.sendMessage("TDS_READY:" + line.getEntities().get(0).entityId());

@@ -1,18 +1,17 @@
 package dev.twme.textdisplayshape.packet;
 
+import com.github.retrooper.packetevents.protocol.world.Location;
 import io.github.twme.virtualentities.VirtualEntity;
 import io.github.twme.virtualentities.VirtualEntityManager;
-import org.bukkit.Color;
-import org.bukkit.Location;
+import io.github.twme.virtualentities.VirtualViewer;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-import dev.twme.textdisplayshape.shape.Shape;
 import dev.twme.textdisplayshape.shape.ShapeBuilder;
 import dev.twme.textdisplayshape.util.TextDisplayUtil;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -22,7 +21,7 @@ import java.util.UUID;
  * Line implementation using VirtualEntities and PacketEvents.
  * Only sends packets to specified viewer players, never creating server entities.
  */
-public class PacketLine implements Shape {
+public class PacketLine implements PacketShape {
     private Location origin;
     private final Vector3f p1;
     private final Vector3f p2;
@@ -38,12 +37,12 @@ public class PacketLine implements Shape {
     private final VirtualEntityManager entityManager;
 
     private final List<VirtualEntity> entities = new ArrayList<>();
-    private final Set<UUID> viewerUUIDs = new HashSet<>();
+    private final PacketViewers viewers;
     private VirtualEntity rootAnchor;
     private boolean spawned;
 
     private PacketLine(Builder builder) {
-        this.origin = builder.origin;
+        this.origin = builder.origin.clone();
         this.p1 = builder.p1;
         this.p2 = builder.p2;
         this.thickness = builder.thickness;
@@ -56,6 +55,7 @@ public class PacketLine implements Shape {
         this.viewRange = builder.viewRange;
         this.rootAnchorEnabled = builder.rootAnchorEnabled;
         this.entityManager = builder.entityManager;
+        this.viewers = new PacketViewers(builder.viewerResolver);
     }
 
     @Override
@@ -63,15 +63,16 @@ public class PacketLine implements Shape {
         if (spawned) {
             return;
         }
+        viewers.resolveAll();
         if (rootAnchorEnabled) {
-            rootAnchor = PacketRootAnchorSupport.createRootAnchor(entityManager, origin, viewRange, Set.of());
+            rootAnchor = PacketRootAnchorSupport.createRootAnchor(entityManager, origin, viewRange, List.of());
         }
         createVirtualEntity(TextDisplayUtil.textDisplayLine(p1, p2, thickness, roll));
         if (doubleSided) {
             createVirtualEntity(TextDisplayUtil.textDisplayLine(p2, p1, thickness, -roll));
         }
         if (rootAnchor != null) {
-            VirtualTextDisplaySupport.addViewers(rootAnchor, viewerUUIDs);
+            VirtualTextDisplaySupport.addViewers(rootAnchor, viewers.viewers());
         }
         spawned = true;
     }
@@ -83,7 +84,7 @@ public class PacketLine implements Shape {
         VirtualEntity entity = VirtualTextDisplaySupport.createTextDisplay(
                 entityManager,
                 origin,
-                viewerUUIDs,
+                viewers.viewers(),
                 virtualEntity -> {
                     VirtualTextDisplaySupport.configureTextDisplay(
                             virtualEntity,
@@ -122,33 +123,53 @@ public class PacketLine implements Shape {
 
     @Override
     public void addViewer(UUID playerUUID) {
-        viewerUUIDs.add(playerUUID);
-        if (spawned) {
-            for (VirtualEntity entity : entities) {
-                VirtualTextDisplaySupport.addViewer(entity, playerUUID);
-            }
-            if (rootAnchor != null) {
-                VirtualTextDisplaySupport.addViewer(rootAnchor, playerUUID);
-            }
+        viewers.add(playerUUID).ifPresent(this::addResolvedViewer);
+    }
+
+    @Override
+    public void addViewer(VirtualViewer viewer) {
+        addResolvedViewer(viewers.add(viewer));
+    }
+
+    private void addResolvedViewer(PacketViewers.Resolution resolution) {
+        if (!spawned) return;
+        VirtualViewer viewer = resolution.viewer();
+        if (resolution.replacement()) {
+            removeResolvedViewer(viewer.id());
+        }
+        for (VirtualEntity entity : entities) {
+            VirtualTextDisplaySupport.addViewer(entity, viewer);
+        }
+        if (rootAnchor != null) {
+            VirtualTextDisplaySupport.addViewer(rootAnchor, viewer);
         }
     }
 
     @Override
     public void removeViewer(UUID playerUUID) {
-        viewerUUIDs.remove(playerUUID);
+        viewers.remove(playerUUID);
         if (spawned) {
-            if (rootAnchor != null) {
-                rootAnchor.removeViewer(playerUUID);
-            }
-            for (VirtualEntity entity : entities) {
-                entity.removeViewer(playerUUID);
-            }
+            removeResolvedViewer(playerUUID);
+        }
+    }
+
+    private void removeResolvedViewer(UUID viewerId) {
+        if (rootAnchor != null) {
+            rootAnchor.removeViewer(viewerId);
+        }
+        for (VirtualEntity entity : entities) {
+            entity.removeViewer(viewerId);
         }
     }
 
     @Override
     public Set<UUID> getViewerUUIDs() {
-        return new HashSet<>(viewerUUIDs);
+        return viewers.viewerIds();
+    }
+
+    @Override
+    public Collection<VirtualViewer> getViewers() {
+        return viewers.viewers();
     }
 
     @Override
@@ -169,7 +190,7 @@ public class PacketLine implements Shape {
         if (!spawned) {
             return;
         }
-        Location newOrigin = new Location(origin.getWorld(), x, y, z);
+        Location newOrigin = new Location(x, y, z, origin.getYaw(), origin.getPitch());
         if (rootAnchorEnabled && rootAnchor != null) {
             PacketRootAnchorSupport.teleportRootAnchor(entityManager, rootAnchor, entities, origin, newOrigin);
         } else {
@@ -184,7 +205,7 @@ public class PacketLine implements Shape {
         private final Vector3f p2;
         private final float thickness;
         private float roll;
-        private int argbColor = Color.fromARGB(200, 255, 100, 100).asARGB();
+        private int argbColor = 0xC8FF6464;
         private boolean doubleSided;
         private int blockLight = 15;
         private int skyLight = 15;
@@ -192,9 +213,10 @@ public class PacketLine implements Shape {
         private float viewRange = 1.0f;
         private boolean rootAnchorEnabled;
         private VirtualEntityManager entityManager = PacketEntityManagers.defaultManager();
+        private PacketViewerResolver viewerResolver = PacketViewerResolver.unavailable();
 
         public Builder(Location origin, Vector3f p1, Vector3f p2, float thickness) {
-            this.origin = origin;
+            this.origin = Objects.requireNonNull(origin, "origin").clone();
             this.p1 = p1;
             this.p2 = p2;
             this.thickness = thickness;
@@ -205,6 +227,11 @@ public class PacketLine implements Shape {
             return this;
         }
 
+        Builder withViewerResolver(PacketViewerResolver viewerResolver) {
+            this.viewerResolver = Objects.requireNonNull(viewerResolver, "viewerResolver");
+            return this;
+        }
+
         public Builder roll(float roll) {
             this.roll = roll;
             return this;
@@ -212,11 +239,6 @@ public class PacketLine implements Shape {
 
         public Builder rollDegrees(float degrees) {
             this.roll = (float) Math.toRadians(degrees);
-            return this;
-        }
-
-        public Builder color(Color color) {
-            this.argbColor = color.asARGB();
             return this;
         }
 
