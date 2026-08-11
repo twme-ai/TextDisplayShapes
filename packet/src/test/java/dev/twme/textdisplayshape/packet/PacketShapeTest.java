@@ -1,6 +1,7 @@
 package dev.twme.textdisplayshape.packet;
 
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBundle;
@@ -74,6 +75,52 @@ class PacketShapeTest {
         assertEquals(List.of(), line.getViewers());
         assertTrue(packets.stream().anyMatch(WrapperPlayServerDestroyEntities.class::isInstance));
         manager.close();
+    }
+
+    @Test
+    void usesLegacyDisplayInterpolationMetadataBefore1202() {
+        PacketEventsTestSupport.useServerVersion(ServerVersion.V_1_19_4);
+        VirtualEntityManager manager = VirtualEntities.create();
+        try {
+            List<PacketWrapper<?>> packets = new ArrayList<>();
+            VirtualViewer viewer = VirtualViewer.of(
+                    UUID.randomUUID(),
+                    ClientVersion.V_1_19_4,
+                    packets::add
+            );
+            PacketLine line = new PacketShapeFactory(manager)
+                    .line(
+                            new Location(0, 64, 0, 0, 0),
+                            new Vector3f(1, 64, 0),
+                            new Vector3f(4, 64, 0),
+                            0.1f
+                    )
+                    .rootAnchor(true)
+                    .build();
+
+            line.addViewer(viewer);
+            line.spawn();
+
+            WrapperPlayServerEntityMetadata metadata = packets.stream()
+                    .filter(WrapperPlayServerEntityMetadata.class::isInstance)
+                    .map(WrapperPlayServerEntityMetadata.class::cast)
+                    .filter(packet -> packet.getEntityMetadata().stream().anyMatch(value -> value.getIndex() == 8))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(0, metadata.getEntityMetadata().stream()
+                    .filter(value -> value.getIndex() == 8)
+                    .findFirst()
+                    .orElseThrow()
+                    .getValue());
+            assertEquals(0, metadata.getEntityMetadata().stream()
+                    .filter(value -> value.getIndex() == 9)
+                    .findFirst()
+                    .orElseThrow()
+                    .getValue());
+        } finally {
+            manager.close();
+            PacketEventsTestSupport.useServerVersion(ServerVersion.V_1_21_11);
+        }
     }
 
     @Test
