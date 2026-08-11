@@ -24,6 +24,10 @@ final class PacketEventsTestSupport {
         PacketEvents.setAPI(api);
     }
 
+    static void useServerVersion(ServerVersion version) {
+        when(PacketEvents.getAPI().getServerManager().getVersion()).thenReturn(version);
+    }
+
     static void clear() {
         PacketEvents.setAPI(null);
     }
